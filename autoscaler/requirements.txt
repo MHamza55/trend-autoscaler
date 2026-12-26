@@ -1,0 +1,2 @@
+# Will only needed for LIVE mode since the stub mode uses standard library only
+kubernetes==31.0.0
