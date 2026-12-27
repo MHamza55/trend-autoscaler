@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trend-autoscaler
+  namespace: default
+  labels: { app: trend-autoscaler }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: trend-autoscaler }
+  template:
+    metadata:
+      labels: { app: trend-autoscaler }
+    spec:
+      serviceAccountName: trend-autoscaler
+      containers:
+        - name: autoscaler
+          image: trend-autoscaler:local
+          imagePullPolicy: IfNotPresent
+          args:
+  # we'll set this to our Prometheus service address. The value below is the common one for the
+   #prometheuscommunity Helm chart installed in a "monitoring" namespace.
+  # Command to check with: kubectl get svc -A | grep prometheus
+
+            - "--prometheus-url=http://prometheus-server.monitoring.svc.cluster.local"
+            - "--deployment=demo-app"
+            - "--namespace=default"
+            - "--target-rps-per-pod=40"
+            - "--min-replicas=1"
+            - "--max-replicas=10"
+            - "--interval=15"
+
+
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits:   { cpu: "200m", memory: "128Mi" }

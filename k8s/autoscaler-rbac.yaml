@@ -1,0 +1,42 @@
+#Perms for auto scaler
+#When it runs inside the cluster it has no rights by default and it must be
+#given permission to read and change the demo app deployment's replica count.
+
+#ServiceAccount is the identity the auto scaler pod runs as
+#"Role" is the exact permissions (read deployments, patch their scale)
+# "RoleBinding" = gives that Role to that ServiceAccount
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: trend-autoscaler
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: trend-autoscaler
+  namespace: default
+rules:
+#read deployments to shw current replica count
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+#chang the replica count via the scale subresource
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: trend-autoscaler
+  namespace: default
+subjects:
+  - kind: ServiceAccount
+    name: trend-autoscaler
+    namespace: default
+roleRef:
+  kind: Role
+  name: trend-autoscaler
+  apiGroup: rbac.authorization.k8s.io
