@@ -18,8 +18,7 @@ spec:
           image: trend-autoscaler:local
           imagePullPolicy: IfNotPresent
           args:
-  # we'll set this to our Prometheus service address. The value below is the common one for the
-   #prometheuscommunity Helm chart installed in a "monitoring" namespace.
+  # we'll set this to our Prometheus service address
   # Command to check with: kubectl get svc -A | grep prometheus
 
             - "--prometheus-url=http://prometheus-server.monitoring.svc.cluster.local"
