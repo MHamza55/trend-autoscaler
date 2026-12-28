@@ -2,17 +2,19 @@
 
 import argparse
 import collections
+import csv
+import datetime
 import math
 import time
 class TrendAutoscaler:
     def __init__(
-        self,
-        target_rps_per_pod=50.0,
-        min_replicas=1,
-        max_replicas=10,  #safetyceiling
-        window=6,
-        forecast_horizon=2,
-        cost_aware=True,
+            self,
+            target_rps_per_pod=50.0,
+            min_replicas=1,
+            max_replicas=10,  #safetyceiling
+            window=6,
+            forecast_horizon=2,
+            cost_aware=True,
     ):
         self.target_rps_per_pod = target_rps_per_pod
         self.min_replicas = min_replicas
@@ -26,7 +28,7 @@ class TrendAutoscaler:
     def _linear_forecast(self):
         n = len(self.history)
         if n < 2:
-    #dont have enough info yet hence using latest value
+            #dont have enough info yet hence using latest value
             return (self.history[-1] if self.history else 0.0), 0.0
         xs = list(range(n))
         ys = list(self.history)
@@ -56,7 +58,7 @@ class TrendAutoscaler:
             desired = self.current_replicas - 1
         return desired
 
-#one full MAPE cycle (pure function of the input RPS)
+    #one full MAPE cycle (pure function of the input RPS)
     def decide(self, current_rps):
         self.history.append(current_rps)                      # Monitor
         predicted, slope = self._linear_forecast()            # Analyse (1)
@@ -121,6 +123,37 @@ class ClusterWorld:
             body={"spec": {"replicas": n}},
         )
 
+#writes each decision to a csv so the dashboard and evaluation can read it
+class DecisionLog:
+    FIELDS = ["timestamp", "rps", "predicted", "slope",
+              "trend_corrected", "replicas"]
+    def __init__(self, path):
+        self.path = path
+        self._file = None
+        self._writer = None
+        if path:
+            self._file = open(path, "w", newline="")
+            self._writer = csv.DictWriter(self._file, fieldnames=self.FIELDS)
+            self._writer.writeheader()
+            self._file.flush()
+    #one row per decision
+    def record(self, info):
+        if not self._writer:
+            return
+        row = {
+            "timestamp": datetime.datetime.now().isoformat(timespec="seconds"),
+            "rps": info["rps"],
+            "predicted": info["predicted"],
+            "slope": info["slope"],
+            "trend_corrected": info["trend_corrected"],
+            "replicas": info["replicas"],
+        }
+        self._writer.writerow(row)
+        self._file.flush()
+    def close(self):
+        if self._file:
+            self._file.close()
+
 
 def main():
     p = argparse.ArgumentParser(description="Trend-detection auto-scaler")
@@ -132,6 +165,8 @@ def main():
     p.add_argument("--max-replicas", type=int, default=10)
     p.add_argument("--no-cost-aware", action="store_true",
                    help="disable fast scale-down (acts more like default HPA)")
+    #csv of decisions for the dashboard and evaluation, use '' to turn off
+    p.add_argument("--log-file", default="scaler_decisions.csv")
     # real-mode options:
     p.add_argument("--prometheus-url", default="http://localhost:9090")
     p.add_argument("--deployment", default="demo-app")
@@ -149,6 +184,8 @@ def main():
     world = (StubWorld() if args.stub else
              ClusterWorld(args.prometheus_url, args.deployment,
                           args.namespace, args.promql))
+    #opens the csv, None turns logging off
+    log = DecisionLog(args.log_file or None)
 
     interval = 0.3 if args.stub else args.interval
     print(f"{'STUB' if args.stub else 'LIVE'} mode | "
@@ -164,9 +201,13 @@ def main():
             print(f"{info['rps']:>7} {info['predicted']:>7} "
                   f"{info['slope']:>7} {str(info['trend_corrected']):>5} "
                   f"{info['replicas']:>5}")
+            #save this decision to the csv
+            log.record(info)
             time.sleep(interval)
     except KeyboardInterrupt:
         print("\nstopped.")
+    finally:
+        log.close()
 
 if __name__ == "__main__":
     main()

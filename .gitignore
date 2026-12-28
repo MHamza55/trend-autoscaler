@@ -7,3 +7,4 @@ venv/
 *.json.key
 kubeconfig
 .env
+scaler_decisions.csv
